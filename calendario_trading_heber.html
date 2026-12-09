@@ -1,0 +1,1355 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calendario Trading Heber</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            terminal: {
+              bg: '#090d16',
+              card: '#111827',
+              elevated: '#1a2234',
+              border: '#1f2937',
+              accent: '#3b82f6'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f3f4f6;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-mono-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Scrollbar estilizado para terminal */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1f2937;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #374151;
+    }
+    .calendar-cell {
+      transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .calendar-cell:hover {
+      transform: translateY(-2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-blue-500/30 selection:text-blue-200">
+
+  <!-- Barra de Notificación (Toast) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Encabezado Principal -->
+  <header class="sticky top-0 z-30 bg-[#090d16]/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20 border border-blue-400/20">
+          <i class="fa-solid fa-chart-line text-white text-lg"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">Calendario Trading Heber</h1>
+            <span id="sync-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span id="sync-text">Sincronizado</span>
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Calendario de rendimiento, control de capital y bitácora diaria</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <button onclick="openCapitalModal()" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-200 border border-slate-700/80 text-xs sm:text-sm font-medium flex items-center gap-2 transition">
+          <i class="fa-solid fa-wallet text-blue-400"></i>
+          <span class="hidden md:inline">Capital Inicial</span>
+        </button>
+        <button onclick="copySummaryForChat()" class="px-3 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-300 border border-indigo-500/30 text-xs sm:text-sm font-medium flex items-center gap-2 transition" title="Copiar resumen para pegar en tu chat con Gemini">
+          <i class="fa-solid fa-copy"></i>
+          <span class="hidden sm:inline">Copiar Resumen</span>
+        </button>
+        <button onclick="openDayModal()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg shadow-emerald-600/20 text-xs sm:text-sm font-semibold flex items-center gap-2 transition">
+          <i class="fa-solid fa-plus"></i>
+          <span>Registrar Día</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Panel de Resumen Superior (KPIs en tiempo real) -->
+    <section aria-label="Métricas principales" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI 1: Balance Actual en Broker -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Balance en Broker</span>
+          <div class="w-8 h-8 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
+            <i class="fa-solid fa-building-columns text-sm"></i>
+          </div>
+        </div>
+        <div id="kpi-balance" class="text-2xl sm:text-3xl font-bold font-mono-num text-white">$325.97</div>
+        <div class="mt-2 flex items-center justify-between text-xs">
+          <span class="text-slate-400">Capital Base: <strong id="kpi-initial-cap" class="text-slate-200 font-mono-num">$402.00</strong></span>
+          <button onclick="openCapitalModal()" class="text-blue-400 hover:text-blue-300 underline">Editar</button>
+        </div>
+      </div>
+
+      <!-- KPI 2: Profit / Loss Acumulado -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Profit / Loss Neto</span>
+          <div id="kpi-pnl-icon-box" class="w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+            <i id="kpi-pnl-icon" class="fa-solid fa-arrow-trend-down text-sm"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline gap-2.5">
+          <span id="kpi-pnl" class="text-2xl sm:text-3xl font-bold font-mono-num text-rose-400">-$76.03</span>
+          <span id="kpi-pnl-pct" class="text-xs font-semibold font-mono-num px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-400 border border-rose-500/20">-18.91%</span>
+        </div>
+        <div class="mt-2 flex items-center justify-between text-xs text-slate-400">
+          <span>Ganado: <strong id="kpi-gross-win" class="text-emerald-400 font-mono-num">+$64.48</strong></span>
+          <span>Perdido: <strong id="kpi-gross-loss" class="text-rose-400 font-mono-num">-$140.51</strong></span>
+        </div>
+      </div>
+
+      <!-- KPI 3: Total de Operaciones -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Operaciones Totales</span>
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
+            <i class="fa-solid fa-layer-group text-sm"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline gap-2.5">
+          <span id="kpi-total-ops" class="text-2xl sm:text-3xl font-bold font-mono-num text-white">38</span>
+          <span id="kpi-days-count" class="text-xs text-slate-400">en 1 día operado</span>
+        </div>
+        <div class="mt-2 flex items-center gap-3 text-xs">
+          <span class="inline-flex items-center gap-1 text-emerald-400 font-medium">
+            <i class="fa-solid fa-circle-check text-[10px]"></i> <span id="kpi-wins" class="font-mono-num">26</span> Positivas
+          </span>
+          <span class="inline-flex items-center gap-1 text-rose-400 font-medium">
+            <i class="fa-solid fa-circle-xmark text-[10px]"></i> <span id="kpi-losses" class="font-mono-num">12</span> Negativas
+          </span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Tasa de Acierto (Win Rate) -->
+      <div class="bg-[#111827] border border-slate-800 rounded-2xl p-5 shadow-lg relative overflow-hidden">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tasa de Acierto (Win Rate)</span>
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+            <i class="fa-solid fa-bullseye text-sm"></i>
+          </div>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <span id="kpi-winrate" class="text-2xl sm:text-3xl font-bold font-mono-num text-emerald-400">68.42%</span>
+          <span id="kpi-day-winrate" class="text-xs text-slate-400">Días verdes: <strong class="text-slate-200">0/1</strong></span>
+        </div>
+        <!-- Barra de progreso Win/Loss -->
+        <div class="mt-3 w-full h-2 bg-rose-500/30 rounded-full overflow-hidden flex">
+          <div id="kpi-winrate-bar" class="h-full bg-emerald-500 transition-all duration-500" style="width: 68.42%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navegación de Vista (Calendario vs Historial Tabla) y Controles de Mes -->
+    <section class="bg-[#111827] border border-slate-800 rounded-2xl p-4 sm:p-6 shadow-xl">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-800">
+        <!-- Navegación Mensual -->
+        <div class="flex items-center justify-between md:justify-start gap-3">
+          <button onclick="changeMonth(-1)" class="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" aria-label="Mes anterior">
+            <i class="fa-solid fa-chevron-left"></i>
+          </button>
+          <div class="min-w-[180px] text-center">
+            <h2 id="current-month-label" class="text-lg sm:text-xl font-bold text-white capitalize">Diciembre 2026</h2>
+            <p id="month-summary-sub" class="text-xs text-slate-400 font-mono-num">PnL Mes: -$76.03 • 38 ops</p>
+          </div>
+          <button onclick="changeMonth(1)" class="p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 transition" aria-label="Mes siguiente">
+            <i class="fa-solid fa-chevron-right"></i>
+          </button>
+          <button onclick="goToToday()" class="px-3 py-2 rounded-xl bg-slate-800/50 hover:bg-slate-800 text-xs font-medium text-slate-300 border border-slate-700/70 transition">
+            Hoy
+          </button>
+        </div>
+
+        <!-- Selector de Pestañas y Exportación -->
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl bg-[#090d16] p-1 border border-slate-800">
+            <button id="tab-calendar-btn" onclick="switchView('calendar')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-blue-600 text-white shadow transition flex items-center gap-2">
+              <i class="fa-regular fa-calendar-days"></i>
+              <span>Calendario</span>
+            </button>
+            <button id="tab-table-btn" onclick="switchView('table')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-400 hover:text-white transition flex items-center gap-2">
+              <i class="fa-solid fa-table-list"></i>
+              <span>Historial Detallado</span>
+            </button>
+          </div>
+
+          <button onclick="exportCSV()" class="px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition" title="Descargar archivo CSV">
+            <i class="fa-solid fa-file-csv text-emerald-400"></i>
+            <span>CSV</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- VISTA 1: CALENDARIO VISUAL + RESUMEN SEMANAL -->
+      <div id="view-calendar" class="mt-5 grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <!-- Cuadrícula del Calendario (9 columnas en pantallas grandes) -->
+        <div class="xl:col-span-9">
+          <!-- Cabecera días de la semana -->
+          <div class="grid grid-cols-7 gap-1.5 sm:gap-2 mb-2 text-center">
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 py-1">Lun</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 py-1">Mar</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 py-1">Mié</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 py-1">Jue</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 py-1">Vie</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 py-1">Sáb</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-500 py-1">Dom</div>
+          </div>
+
+          <!-- Días del mes (Generado dinámicamente por JS) -->
+          <div id="calendar-grid" class="grid grid-cols-7 gap-1.5 sm:gap-2"></div>
+
+          <!-- Leyenda inferior -->
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400 pt-3 border-t border-slate-800/70">
+            <div class="flex flex-wrap items-center gap-4">
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500/20 border border-emerald-500/50"></span> Día en Profit</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500/20 border border-rose-500/50"></span> Día en Loss</span>
+              <span class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-700/50 border border-slate-600"></span> Break-Even ($0.00)</span>
+            </div>
+            <span class="text-slate-500"><i class="fa-solid fa-hand-pointer mr-1"></i>Haz clic en cualquier día para registrar o editar</span>
+          </div>
+        </div>
+
+        <!-- Columna Lateral: Resumen Semanal del Mes (3 columnas en pantallas grandes) -->
+        <div class="xl:col-span-3 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+              <i class="fa-solid fa-calendar-week text-blue-400"></i>
+              Resumen Semanal
+            </h3>
+          </div>
+          <div id="weekly-summary-list" class="space-y-2.5">
+            <!-- Tarjetas semanales generadas dinámicamente -->
+          </div>
+        </div>
+      </div>
+
+      <!-- VISTA 2: HISTORIAL DETALLADO (TABLA CRONOLÓGICA) -->
+      <div id="view-table" class="mt-5 hidden">
+        <div class="overflow-x-auto rounded-xl border border-slate-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-[#090d16] text-slate-400 text-xs uppercase tracking-wider border-b border-slate-800">
+                <th class="py-3.5 px-4 font-semibold">Fecha</th>
+                <th class="py-3.5 px-4 font-semibold text-center">Operaciones</th>
+                <th class="py-3.5 px-4 font-semibold text-center">Positivas (W)</th>
+                <th class="py-3.5 px-4 font-semibold text-center">Negativas (L)</th>
+                <th class="py-3.5 px-4 font-semibold text-right">Profit / Loss</th>
+                <th class="py-3.5 px-4 font-semibold text-right">Balance Broker</th>
+                <th class="py-3.5 px-4 font-semibold">Notas</th>
+                <th class="py-3.5 px-4 font-semibold text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body" class="divide-y divide-slate-800/70 text-sm">
+              <!-- Filas generadas dinámicamente -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL 1: REGISTRAR / EDITAR DÍA DE OPERACIÓN -->
+  <div id="day-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4 overflow-y-auto">
+    <div class="bg-[#111827] border border-slate-700/80 rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden my-auto">
+      <div class="px-6 py-4 bg-[#090d16] border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
+            <i class="fa-solid fa-pen-to-square"></i>
+          </div>
+          <div>
+            <h3 id="modal-day-title" class="text-base font-bold text-white">Registrar Operaciones del Día</h3>
+            <p class="text-xs text-slate-400">Completa el resumen de tu sesión diaria</p>
+          </div>
+        </div>
+        <button onclick="closeDayModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form id="day-form" onsubmit="saveDayEntry(event)" class="p-6 space-y-4">
+        <!-- Fecha de operación -->
+        <div>
+          <label for="entry-date" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Día de Operación <span class="text-rose-400">*</span>
+          </label>
+          <input type="date" id="entry-date" required onchange="onDateChangeInModal()" class="w-full px-3.5 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-blue-500 transition" />
+        </div>
+
+        <!-- Operaciones Positivas, Negativas y Total -->
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label for="entry-wins" class="block text-xs font-semibold text-emerald-400 mb-1.5">
+              Positivas (W) <span class="text-rose-400">*</span>
+            </label>
+            <input type="number" id="entry-wins" min="0" step="1" value="0" required oninput="recalculateModalFields()" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-emerald-400 font-mono-num font-semibold text-sm focus:outline-none focus:border-emerald-500 transition" />
+          </div>
+          <div>
+            <label for="entry-losses" class="block text-xs font-semibold text-rose-400 mb-1.5">
+              Negativas (L) <span class="text-rose-400">*</span>
+            </label>
+            <input type="number" id="entry-losses" min="0" step="1" value="0" required oninput="recalculateModalFields()" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-rose-400 font-mono-num font-semibold text-sm focus:outline-none focus:border-rose-500 transition" />
+          </div>
+          <div>
+            <label for="entry-total-ops" class="block text-xs font-semibold text-slate-300 mb-1.5">
+              Total Ops
+            </label>
+            <input type="number" id="entry-total-ops" min="0" step="1" value="0" required class="w-full px-3 py-2.5 rounded-xl bg-slate-800/70 border border-slate-700 text-white font-mono-num font-bold text-sm focus:outline-none focus:border-blue-500 transition" />
+          </div>
+        </div>
+
+        <!-- Calculadora opcional de Ganancia Bruta / Pérdida Bruta -->
+        <div class="p-3.5 rounded-xl bg-[#090d16]/80 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+              <i class="fa-solid fa-calculator text-blue-400"></i>
+              Desglose de Montos (Opcional)
+            </span>
+            <span class="text-[11px] text-slate-500">Calcula el neto automático</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="entry-gross-win" class="block text-[11px] text-emerald-400/90 mb-1">Ganado en Positivas ($)</label>
+              <input type="number" id="entry-gross-win" min="0" step="0.01" placeholder="0.00" oninput="calculateNetFromGross()" class="w-full px-3 py-2 rounded-lg bg-[#111827] border border-slate-700/80 text-emerald-300 font-mono-num text-xs focus:outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="entry-gross-loss" class="block text-[11px] text-rose-400/90 mb-1">Perdido en Negativas ($)</label>
+              <input type="number" id="entry-gross-loss" min="0" step="0.01" placeholder="0.00" oninput="calculateNetFromGross()" class="w-full px-3 py-2 rounded-lg bg-[#111827] border border-slate-700/80 text-rose-300 font-mono-num text-xs focus:outline-none focus:border-rose-500" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Profit o Loss Neto del Día y Balance en Broker -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="entry-pnl" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+              Profit o Loss del Día ($) <span class="text-rose-400">*</span>
+            </label>
+            <input type="number" id="entry-pnl" step="0.01" required placeholder="-15.50 o 42.00" oninput="onManualPnlInput()" class="w-full px-3.5 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white font-mono-num font-bold text-sm focus:outline-none focus:border-blue-500 transition" />
+            <p class="text-[11px] text-slate-500 mt-1">Usa signo negativo (-) si fue pérdida</p>
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label for="entry-balance" class="block text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Balance en Broker ($) <span class="text-rose-400">*</span>
+              </label>
+              <button type="button" onclick="resetAutoBalance()" class="text-[11px] text-blue-400 hover:underline" title="Recalcular según balance anterior">Auto</button>
+            </div>
+            <input type="number" id="entry-balance" step="0.01" required oninput="manualBalanceEdited = true" class="w-full px-3.5 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-blue-300 font-mono-num font-bold text-sm focus:outline-none focus:border-blue-500 transition" />
+            <p id="prev-balance-hint" class="text-[11px] text-slate-500 mt-1">Balance previo: $402.00</p>
+          </div>
+        </div>
+
+        <!-- Notas del Día -->
+        <div>
+          <label for="entry-notes" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
+            Notas de la Sesión (Opcional)
+          </label>
+          <textarea id="entry-notes" rows="2" placeholder="Ej: Sesión NY, buen manejo de riesgo, respeté el plan..." class="w-full px-3.5 py-2 rounded-xl bg-[#090d16] border border-slate-700 text-slate-200 text-sm focus:outline-none focus:border-blue-500 transition"></textarea>
+        </div>
+
+        <!-- Botones de Acción -->
+        <div class="pt-2 flex items-center justify-between gap-3 border-t border-slate-800">
+          <button type="button" id="btn-delete-entry" onclick="deleteCurrentEntry()" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-semibold transition flex items-center gap-1.5">
+            <i class="fa-solid fa-trash-can"></i>
+            <span>Eliminar Día</span>
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" onclick="closeDayModal()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-medium transition">
+              Cancelar
+            </button>
+            <button type="submit" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-lg shadow-blue-600/25 transition">
+              Guardar Registro
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 2: CONFIGURACIÓN DE CAPITAL INICIAL (DEPÓSITO + BONO) -->
+  <div id="capital-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="bg-[#111827] border border-slate-700/80 rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="px-6 py-4 bg-[#090d16] border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <i class="fa-solid fa-sack-dollar"></i>
+          </div>
+          <h3 class="text-base font-bold text-white">Capital Inicial del Broker</h3>
+        </div>
+        <button onclick="closeCapitalModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition">
+          <i class="fa-solid fa-xmark text-lg"></i>
+        </button>
+      </div>
+
+      <form onsubmit="saveCapitalSettings(event)" class="p-6 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="cap-deposit" class="block text-xs font-semibold text-slate-300 mb-1.5">Depósito Real ($)</label>
+            <input type="number" id="cap-deposit" step="0.01" min="0" required oninput="updateCapitalPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label for="cap-bonus" class="block text-xs font-semibold text-slate-300 mb-1.5">Bono Broker ($)</label>
+            <input type="number" id="cap-bonus" step="0.01" min="0" required oninput="updateCapitalPreview()" class="w-full px-3.5 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white font-mono-num text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-[#090d16] border border-slate-800 flex items-center justify-between">
+          <span class="text-xs text-slate-400">Capital Inicial Total:</span>
+          <span id="cap-total-preview" class="text-lg font-bold font-mono-num text-emerald-400">$402.00</span>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" onclick="closeCapitalModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Actualizar Capital</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Firebase & Lógica de la Aplicación -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // ESTADO GLOBAL Y DATOS INICIALES PRECARGADOS
+    // =========================================================================
+    const DEFAULT_CAPITAL = {
+      deposit: 201.00,
+      bonus: 201.00
+    };
+
+    const INITIAL_SEED_ENTRY = {
+      date: "2026-12-09",
+      totalOps: 38,
+      wins: 26,
+      losses: 12,
+      grossWin: 64.48,
+      grossLoss: 140.51,
+      pnl: -76.03,
+      balance: 325.97,
+      notes: "Resumen inicial de cuenta (26 positivas: +$64.48 | 12 negativas: -$140.51)"
+    };
+
+    let appState = {
+      capital: { ...DEFAULT_CAPITAL },
+      entries: {
+        [INITIAL_SEED_ENTRY.date]: { ...INITIAL_SEED_ENTRY }
+      },
+      currentYear: 2026,
+      currentMonth: 11, // 0-indexado: 11 = Diciembre
+      activeView: 'calendar',
+      user: null,
+      db: null,
+      appId: typeof __app_id !== 'undefined' ? __app_id : 'trading-journal-app'
+    };
+
+    // Respaldo seguro en almacenamiento local si está disponible
+    const LOCAL_STORAGE_KEY = 'trading_journal_pro_data_v1';
+
+    function saveToLocalBackup() {
+      try {
+        const payload = JSON.stringify({
+          capital: appState.capital,
+          entries: appState.entries
+        });
+        window.localStorage.setItem(LOCAL_STORAGE_KEY, payload);
+      } catch (e) {
+        // Ignorar si el sandbox restringe localStorage
+      }
+    }
+
+    function loadFromLocalBackup() {
+      try {
+        const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.capital) appState.capital = parsed.capital;
+          if (parsed && parsed.entries && Object.keys(parsed.entries).length > 0) {
+            appState.entries = parsed.entries;
+          }
+        }
+      } catch (e) {
+        // Ignorar si no hay acceso a localStorage
+      }
+    }
+
+    // =========================================================================
+    // INICIALIZACIÓN DE FIREBASE FIRESTORE (PERSISTENCIA EN LA NUBE)
+    // =========================================================================
+    async function initCloudStorage() {
+      loadFromLocalBackup();
+      renderAll();
+
+      try {
+        if (typeof __firebase_config === 'undefined') {
+          updateSyncBadge('Local', 'emerald');
+          return;
+        }
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        appState.db = db;
+
+        updateSyncBadge('Conectando...', 'amber');
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+          if (!user) return;
+          appState.user = user;
+          updateSyncBadge('Sincronizado', 'emerald');
+
+          // Escuchar configuración de capital del usuario
+          const settingsRef = doc(db, 'artifacts', appState.appId, 'users', user.uid, 'settings', 'capital');
+          onSnapshot(settingsRef, (snap) => {
+            if (snap.exists()) {
+              const data = snap.data();
+              appState.capital = {
+                deposit: Number(data.deposit ?? 201),
+                bonus: Number(data.bonus ?? 201)
+              };
+              saveToLocalBackup();
+              renderAll();
+            } else {
+              // Guardar capital inicial por defecto en Firestore
+              setDoc(settingsRef, appState.capital).catch(() => {});
+            }
+          }, (err) => {
+            console.error("Error leyendo configuración:", err);
+          });
+
+          // Escuchar registros diarios del usuario
+          const entriesCol = collection(db, 'artifacts', appState.appId, 'users', user.uid, 'trading_days');
+          onSnapshot(entriesCol, (snapshot) => {
+            if (snapshot.empty) {
+              // Si la nube está vacía y tenemos el registro inicial, lo sembramos
+              const seedRef = doc(db, 'artifacts', appState.appId, 'users', user.uid, 'trading_days', INITIAL_SEED_ENTRY.date);
+              setDoc(seedRef, INITIAL_SEED_ENTRY).catch(() => {});
+            } else {
+              const loadedEntries = {};
+              snapshot.forEach((docSnap) => {
+                const d = docSnap.data();
+                if (d && d.date) {
+                  loadedEntries[d.date] = d;
+                }
+              });
+              appState.entries = loadedEntries;
+              saveToLocalBackup();
+              renderAll();
+            }
+          }, (err) => {
+            console.error("Error leyendo operaciones:", err);
+            updateSyncBadge('Modo Respaldo', 'amber');
+          });
+        });
+      } catch (error) {
+        console.error("Error inicializando nube:", error);
+        updateSyncBadge('Modo Respaldo', 'amber');
+      }
+    }
+
+    function updateSyncBadge(text, color) {
+      const badge = document.getElementById('sync-badge');
+      const label = document.getElementById('sync-text');
+      if (!badge || !label) return;
+      label.textContent = text;
+      if (color === 'emerald') {
+        badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20";
+      } else {
+        badge.className = "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-400 border border-amber-500/20";
+      }
+    }
+
+    // =========================================================================
+    // CÁLCULOS FINANCIEROS Y ORDENAMIENTO CRONOLÓGICO
+    // =========================================================================
+    function getInitialCapitalTotal() {
+      return Number(appState.capital.deposit || 0) + Number(appState.capital.bonus || 0);
+    }
+
+    function getSortedEntries() {
+      return Object.values(appState.entries).sort((a, b) => a.date.localeCompare(b.date));
+    }
+
+    function formatCurrency(val, showPlus = false) {
+      const num = Number(val || 0);
+      const absStr = Math.abs(num).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (num < 0) return `-$${absStr}`;
+      if (num > 0 && showPlus) return `+$${absStr}`;
+      return `$${absStr}`;
+    }
+
+    function getPreviousBalanceForDate(targetDate) {
+      const sorted = getSortedEntries();
+      let runningBalance = getInitialCapitalTotal();
+      for (const item of sorted) {
+        if (item.date < targetDate) {
+          runningBalance = Number(item.balance);
+        } else {
+          break;
+        }
+      }
+      return runningBalance;
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE KPIS SUPERIORES
+    // =========================================================================
+    function renderKPIs() {
+      const entries = getSortedEntries();
+      const initialCap = getInitialCapitalTotal();
+
+      let totalPnl = 0;
+      let totalOps = 0;
+      let totalWins = 0;
+      let totalLosses = 0;
+      let greenDays = 0;
+      let grossWinSum = 0;
+      let grossLossSum = 0;
+
+      entries.forEach(e => {
+        const pnl = Number(e.pnl || 0);
+        totalPnl += pnl;
+        totalOps += Number(e.totalOps || 0);
+        totalWins += Number(e.wins || 0);
+        totalLosses += Number(e.losses || 0);
+        if (pnl > 0) greenDays++;
+
+        if (e.grossWin !== undefined && e.grossWin !== null && e.grossWin !== '') {
+          grossWinSum += Number(e.grossWin);
+        } else if (pnl > 0) {
+          grossWinSum += pnl;
+        }
+
+        if (e.grossLoss !== undefined && e.grossLoss !== null && e.grossLoss !== '') {
+          grossLossSum += Number(e.grossLoss);
+        } else if (pnl < 0) {
+          grossLossSum += Math.abs(pnl);
+        }
+      });
+
+      // Balance actual: toma el balance del último día registrado, o capital inicial + totalPnl
+      const currentBalance = entries.length > 0
+        ? Number(entries[entries.length - 1].balance)
+        : initialCap;
+
+      const pnlPct = initialCap > 0 ? (totalPnl / initialCap) * 100 : 0;
+      const winRate = totalOps > 0 ? (totalWins / totalOps) * 100 : 0;
+
+      // Actualizar DOM
+      document.getElementById('kpi-balance').textContent = formatCurrency(currentBalance);
+      document.getElementById('kpi-initial-cap').textContent = formatCurrency(initialCap);
+
+      const pnlEl = document.getElementById('kpi-pnl');
+      const pnlPctEl = document.getElementById('kpi-pnl-pct');
+      const pnlIconBox = document.getElementById('kpi-pnl-icon-box');
+      const pnlIcon = document.getElementById('kpi-pnl-icon');
+
+      pnlEl.textContent = formatCurrency(totalPnl, true);
+      pnlPctEl.textContent = `${totalPnl >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%`;
+
+      if (totalPnl >= 0) {
+        pnlEl.className = "text-2xl sm:text-3xl font-bold font-mono-num text-emerald-400";
+        pnlPctEl.className = "text-xs font-semibold font-mono-num px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/20";
+        pnlIconBox.className = "w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400";
+        pnlIcon.className = "fa-solid fa-arrow-trend-up text-sm";
+      } else {
+        pnlEl.className = "text-2xl sm:text-3xl font-bold font-mono-num text-rose-400";
+        pnlPctEl.className = "text-xs font-semibold font-mono-num px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-400 border border-rose-500/20";
+        pnlIconBox.className = "w-8 h-8 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400";
+        pnlIcon.className = "fa-solid fa-arrow-trend-down text-sm";
+      }
+
+      document.getElementById('kpi-gross-win').textContent = formatCurrency(grossWinSum, true);
+      document.getElementById('kpi-gross-loss').textContent = `-${formatCurrency(grossLossSum)}`;
+
+      document.getElementById('kpi-total-ops').textContent = totalOps;
+      document.getElementById('kpi-days-count').textContent = `en ${entries.length} ${entries.length === 1 ? 'día operado' : 'días operados'}`;
+      document.getElementById('kpi-wins').textContent = totalWins;
+      document.getElementById('kpi-losses').textContent = totalLosses;
+
+      document.getElementById('kpi-winrate').textContent = `${winRate.toFixed(2)}%`;
+      document.getElementById('kpi-day-winrate').innerHTML = `Días verdes: <strong class="text-slate-200">${greenDays}/${entries.length}</strong>`;
+      document.getElementById('kpi-winrate-bar').style.width = `${Math.min(100, Math.max(0, winRate))}%`;
+    }
+
+    // =========================================================================
+    // RENDERIZADO DEL CALENDARIO MENSUAL Y RESUMEN SEMANAL
+    // =========================================================================
+    const MONTH_NAMES = [
+      "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+      "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ];
+
+    function renderCalendar() {
+      const year = appState.currentYear;
+      const month = appState.currentMonth;
+
+      document.getElementById('current-month-label').textContent = `${MONTH_NAMES[month]} ${year}`;
+
+      const firstDayOfMonth = new Date(year, month, 1);
+      const lastDayOfMonth = new Date(year, month + 1, 0);
+      const daysInMonth = lastDayOfMonth.getDate();
+
+      // Ajustar día de la semana para que Lunes = 0 ... Domingo = 6
+      let startWeekday = firstDayOfMonth.getDay() - 1;
+      if (startWeekday < 0) startWeekday = 6;
+
+      const gridEl = document.getElementById('calendar-grid');
+      gridEl.innerHTML = '';
+
+      let monthPnl = 0;
+      let monthOps = 0;
+
+      // Agrupar semanas para el panel lateral
+      const weeks = [];
+      let currentWeek = { weekNum: 1, pnl: 0, ops: 0, wins: 0, losses: 0, activeDays: 0 };
+
+      // Celdas vacías iniciales antes del día 1
+      for (let i = 0; i < startWeekday; i++) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = "min-h-[96px] sm:min-h-[112px] rounded-xl bg-[#090d16]/40 border border-slate-800/40";
+        gridEl.appendChild(emptyCell);
+      }
+
+      const todayStr = "2026-12-09"; // Fecha actual de referencia
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const entry = appState.entries[dateStr];
+        const cellDate = new Date(year, month, day);
+        const dayOfWeek = cellDate.getDay(); // 0 = Dom, 6 = Sáb
+
+        const cell = document.createElement('button');
+        cell.type = "button";
+        cell.onclick = () => window.openDayModal(dateStr);
+
+        const isToday = dateStr === todayStr;
+
+        if (entry) {
+          const pnl = Number(entry.pnl || 0);
+          monthPnl += pnl;
+          monthOps += Number(entry.totalOps || 0);
+
+          currentWeek.pnl += pnl;
+          currentWeek.ops += Number(entry.totalOps || 0);
+          currentWeek.wins += Number(entry.wins || 0);
+          currentWeek.losses += Number(entry.losses || 0);
+          currentWeek.activeDays += 1;
+
+          let cardStyle = "bg-slate-800/60 border-slate-600 hover:border-slate-400";
+          let pnlTextStyle = "text-slate-200";
+          let badgeStyle = "bg-slate-700 text-slate-300";
+
+          if (pnl > 0) {
+            cardStyle = "bg-gradient-to-br from-emerald-950/70 to-emerald-900/30 border-emerald-500/40 hover:border-emerald-400 shadow-md shadow-emerald-950/30";
+            pnlTextStyle = "text-emerald-400";
+            badgeStyle = "bg-emerald-500/20 text-emerald-300";
+          } else if (pnl < 0) {
+            cardStyle = "bg-gradient-to-br from-rose-950/70 to-rose-900/30 border-rose-500/40 hover:border-rose-400 shadow-md shadow-rose-950/30";
+            pnlTextStyle = "text-rose-400";
+            badgeStyle = "bg-rose-500/20 text-rose-300";
+          }
+
+          cell.className = `calendar-cell min-h-[96px] sm:min-h-[112px] p-2 sm:p-2.5 rounded-xl border text-left flex flex-col justify-between relative group ${cardStyle}`;
+          cell.innerHTML = `
+            <div class="flex items-center justify-between w-full">
+              <span class="text-xs font-bold font-mono-num ${isToday ? 'px-1.5 py-0.5 rounded bg-blue-600 text-white' : 'text-slate-300'}">${day}</span>
+              <span class="text-[10px] font-mono-num px-1.5 py-0.5 rounded ${badgeStyle} font-semibold">
+                ${entry.wins}W/${entry.losses}L
+              </span>
+            </div>
+            <div class="my-1">
+              <div class="text-xs sm:text-sm md:text-base font-bold font-mono-num tracking-tight ${pnlTextStyle}">
+                ${formatCurrency(pnl, true)}
+              </div>
+              <div class="text-[10px] sm:text-[11px] text-slate-400 font-mono-num">
+                ${entry.totalOps} ${entry.totalOps === 1 ? 'op' : 'ops'}
+              </div>
+            </div>
+            <div class="pt-1 border-t border-white/10 flex items-center justify-between text-[10px] text-slate-300/90 font-mono-num">
+              <span class="text-slate-400 hidden sm:inline">Bal:</span>
+              <span class="font-semibold">${formatCurrency(entry.balance)}</span>
+            </div>
+          `;
+        } else {
+          // Día sin operaciones registradas
+          const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+          cell.className = `calendar-cell min-h-[96px] sm:min-h-[112px] p-2 sm:p-2.5 rounded-xl border text-left flex flex-col justify-between group ${
+            isWeekend
+              ? 'bg-[#090d16]/60 border-slate-800/60 hover:border-slate-700'
+              : 'bg-[#0d1320] border-slate-800/90 hover:border-blue-500/50 hover:bg-[#131b2e]'
+          }`;
+          cell.innerHTML = `
+            <div class="flex items-center justify-between w-full">
+              <span class="text-xs font-semibold font-mono-num ${isToday ? 'px-1.5 py-0.5 rounded bg-blue-600 text-white' : 'text-slate-500 group-hover:text-slate-300'}">${day}</span>
+              <span class="opacity-0 group-hover:opacity-100 text-[10px] text-blue-400 transition">
+                <i class="fa-solid fa-plus"></i>
+              </span>
+            </div>
+            <div class="text-center my-auto opacity-0 group-hover:opacity-100 transition">
+              <span class="text-[10px] font-medium text-blue-400/90 bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">
+                + Anotar
+              </span>
+            </div>
+            <div class="h-3"></div>
+          `;
+        }
+
+        gridEl.appendChild(cell);
+
+        // Si es domingo (dayOfWeek === 0) o último día del mes, cerrar semana
+        if (dayOfWeek === 0 || day === daysInMonth) {
+          weeks.push({ ...currentWeek });
+          currentWeek = {
+            weekNum: weeks.length + 1,
+            pnl: 0,
+            ops: 0,
+            wins: 0,
+            losses: 0,
+            activeDays: 0
+          };
+        }
+      }
+
+      // Actualizar subtítulo mensual
+      const monthPnlSign = monthPnl >= 0 ? '+' : '';
+      document.getElementById('month-summary-sub').textContent =
+        `PnL Mes: ${monthPnlSign}$${Math.abs(monthPnl).toFixed(2)} • ${monthOps} ops`;
+
+      // Renderizar tarjetas semanales
+      const weeklyListEl = document.getElementById('weekly-summary-list');
+      weeklyListEl.innerHTML = '';
+
+      weeks.forEach(w => {
+        const wCard = document.createElement('div');
+        const hasActivity = w.activeDays > 0;
+        const isPos = w.pnl > 0;
+        const isNeg = w.pnl < 0;
+
+        let borderCls = "border-slate-800 bg-[#090d16]/70";
+        let pnlCls = "text-slate-400";
+        if (hasActivity && isPos) {
+          borderCls = "border-emerald-500/30 bg-emerald-950/20";
+          pnlCls = "text-emerald-400";
+        } else if (hasActivity && isNeg) {
+          borderCls = "border-rose-500/30 bg-rose-950/20";
+          pnlCls = "text-rose-400";
+        }
+
+        wCard.className = `p-3.5 rounded-xl border ${borderCls} flex items-center justify-between`;
+        wCard.innerHTML = `
+          <div>
+            <div class="text-xs font-bold text-slate-300">Semana ${w.weekNum}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 font-mono-num">
+              ${w.ops} ops (${w.wins}W / ${w.losses}L)
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-sm font-bold font-mono-num ${pnlCls}">
+              ${hasActivity ? formatCurrency(w.pnl, true) : '$0.00'}
+            </div>
+            <div class="text-[10px] text-slate-500">
+              ${w.activeDays} ${w.activeDays === 1 ? 'día' : 'días'}
+            </div>
+          </div>
+        `;
+        weeklyListEl.appendChild(wCard);
+      });
+    }
+
+    // =========================================================================
+    // RENDERIZADO DE TABLA DE HISTORIAL DETALLADO
+    // =========================================================================
+    function renderHistoryTable() {
+      const tbody = document.getElementById('history-table-body');
+      const entries = getSortedEntries().reverse(); // Más reciente primero
+
+      if (entries.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="py-10 text-center text-slate-500 text-sm">
+              Aún no hay días registrados. Haz clic en <strong>"Registrar Día"</strong> para comenzar.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = entries.map(e => {
+        const pnl = Number(e.pnl || 0);
+        const pnlColor = pnl > 0 ? 'text-emerald-400' : pnl < 0 ? 'text-rose-400' : 'text-slate-300';
+        const rowBg = pnl > 0 ? 'hover:bg-emerald-950/10' : pnl < 0 ? 'hover:bg-rose-950/10' : 'hover:bg-slate-800/40';
+
+        return `
+          <tr class="${rowBg} transition">
+            <td class="py-3.5 px-4 font-mono-num font-semibold text-white whitespace-nowrap">${e.date}</td>
+            <td class="py-3.5 px-4 font-mono-num text-center text-slate-200 font-semibold">${e.totalOps}</td>
+            <td class="py-3.5 px-4 font-mono-num text-center text-emerald-400 font-medium">${e.wins}</td>
+            <td class="py-3.5 px-4 font-mono-num text-center text-rose-400 font-medium">${e.losses}</td>
+            <td class="py-3.5 px-4 font-mono-num text-right font-bold ${pnlColor} whitespace-nowrap">${formatCurrency(pnl, true)}</td>
+            <td class="py-3.5 px-4 font-mono-num text-right font-semibold text-blue-300 whitespace-nowrap">${formatCurrency(e.balance)}</td>
+            <td class="py-3.5 px-4 text-xs text-slate-400 max-w-xs truncate" title="${(e.notes || '').replace(/"/g, '&quot;')}">${e.notes || '—'}</td>
+            <td class="py-3.5 px-4 text-right whitespace-nowrap">
+              <button onclick="openDayModal('${e.date}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-blue-600/30 text-blue-400 transition mr-1" title="Editar día">
+                <i class="fa-solid fa-pen text-xs"></i>
+              </button>
+              <button onclick="deleteEntryByDate('${e.date}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-rose-600/30 text-rose-400 transition" title="Eliminar día">
+                <i class="fa-solid fa-trash text-xs"></i>
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function renderAll() {
+      renderKPIs();
+      renderCalendar();
+      renderHistoryTable();
+    }
+
+    // =========================================================================
+    // INTERACCIONES DE MODAL DÍA A DÍA
+    // =========================================================================
+    window.manualBalanceEdited = false;
+
+    window.openDayModal = function(dateStr = null) {
+      const modal = document.getElementById('day-modal');
+      const targetDate = dateStr || "2026-12-09";
+      document.getElementById('entry-date').value = targetDate;
+      window.manualBalanceEdited = false;
+      loadDateIntoModal(targetDate);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeDayModal = function() {
+      const modal = document.getElementById('day-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.onDateChangeInModal = function() {
+      const targetDate = document.getElementById('entry-date').value;
+      window.manualBalanceEdited = false;
+      if (targetDate) loadDateIntoModal(targetDate);
+    };
+
+    function loadDateIntoModal(dateStr) {
+      const existing = appState.entries[dateStr];
+      const prevBal = getPreviousBalanceForDate(dateStr);
+      document.getElementById('prev-balance-hint').textContent = `Balance previo: ${formatCurrency(prevBal)}`;
+
+      const deleteBtn = document.getElementById('btn-delete-entry');
+      const titleEl = document.getElementById('modal-day-title');
+
+      if (existing) {
+        titleEl.textContent = `Editar Registro • ${dateStr}`;
+        document.getElementById('entry-wins').value = existing.wins ?? 0;
+        document.getElementById('entry-losses').value = existing.losses ?? 0;
+        document.getElementById('entry-total-ops').value = existing.totalOps ?? 0;
+        document.getElementById('entry-gross-win').value = existing.grossWin ?? '';
+        document.getElementById('entry-gross-loss').value = existing.grossLoss ?? '';
+        document.getElementById('entry-pnl').value = existing.pnl ?? 0;
+        document.getElementById('entry-balance').value = existing.balance ?? prevBal;
+        document.getElementById('entry-notes').value = existing.notes ?? '';
+        deleteBtn.classList.remove('hidden');
+      } else {
+        titleEl.textContent = `Nuevo Registro • ${dateStr}`;
+        document.getElementById('entry-wins').value = 0;
+        document.getElementById('entry-losses').value = 0;
+        document.getElementById('entry-total-ops').value = 0;
+        document.getElementById('entry-gross-win').value = '';
+        document.getElementById('entry-gross-loss').value = '';
+        document.getElementById('entry-pnl').value = '';
+        document.getElementById('entry-balance').value = prevBal.toFixed(2);
+        document.getElementById('entry-notes').value = '';
+        deleteBtn.classList.add('hidden');
+      }
+    }
+
+    window.recalculateModalFields = function() {
+      const wins = parseInt(document.getElementById('entry-wins').value || '0', 10);
+      const losses = parseInt(document.getElementById('entry-losses').value || '0', 10);
+      document.getElementById('entry-total-ops').value = Math.max(0, wins) + Math.max(0, losses);
+    };
+
+    window.calculateNetFromGross = function() {
+      const gWinRaw = document.getElementById('entry-gross-win').value;
+      const gLossRaw = document.getElementById('entry-gross-loss').value;
+      if (gWinRaw === '' && gLossRaw === '') return;
+
+      const gWin = parseFloat(gWinRaw || '0');
+      const gLoss = parseFloat(gLossRaw || '0');
+      const net = gWin - gLoss;
+      document.getElementById('entry-pnl').value = net.toFixed(2);
+      window.onManualPnlInput();
+    };
+
+    window.onManualPnlInput = function() {
+      if (window.manualBalanceEdited) return;
+      const dateStr = document.getElementById('entry-date').value;
+      const prevBal = getPreviousBalanceForDate(dateStr);
+      const pnl = parseFloat(document.getElementById('entry-pnl').value || '0');
+      document.getElementById('entry-balance').value = (prevBal + pnl).toFixed(2);
+    };
+
+    window.resetAutoBalance = function() {
+      window.manualBalanceEdited = false;
+      window.onManualPnlInput();
+      showToast("Balance recalculado automáticamente", "info");
+    };
+
+    // Recalcular balances encadenados hacia adelante cuando se edita o inserta un día intermedio
+    function cascadeBalancesFrom(startDate) {
+      const sorted = getSortedEntries();
+      let runningBalance = getInitialCapitalTotal();
+
+      for (const item of sorted) {
+        if (item.date < startDate) {
+          runningBalance = Number(item.balance);
+        } else if (item.date === startDate) {
+          runningBalance = Number(item.balance);
+        } else {
+          // Recalcular días posteriores manteniendo su PnL diario
+          runningBalance = Number((runningBalance + Number(item.pnl || 0)).toFixed(2));
+          item.balance = runningBalance;
+          persistEntryToCloud(item);
+        }
+      }
+    }
+
+    async function persistEntryToCloud(entryObj) {
+      if (appState.db && appState.user) {
+        try {
+          const ref = doc(appState.db, 'artifacts', appState.appId, 'users', appState.user.uid, 'trading_days', entryObj.date);
+          await setDoc(ref, entryObj);
+        } catch (err) {
+          console.error("Error guardando en Firestore:", err);
+        }
+      }
+    }
+
+    window.saveDayEntry = async function(event) {
+      event.preventDefault();
+      const date = document.getElementById('entry-date').value;
+      const wins = parseInt(document.getElementById('entry-wins').value || '0', 10);
+      const losses = parseInt(document.getElementById('entry-losses').value || '0', 10);
+      const totalOps = parseInt(document.getElementById('entry-total-ops').value || '0', 10);
+      const pnl = parseFloat(document.getElementById('entry-pnl').value || '0');
+      const balance = parseFloat(document.getElementById('entry-balance').value || '0');
+      const notes = document.getElementById('entry-notes').value.trim();
+
+      const gWinVal = document.getElementById('entry-gross-win').value;
+      const gLossVal = document.getElementById('entry-gross-loss').value;
+
+      const entryObj = {
+        date,
+        wins,
+        losses,
+        totalOps,
+        pnl: Number(pnl.toFixed(2)),
+        balance: Number(balance.toFixed(2)),
+        grossWin: gWinVal !== '' ? Number(parseFloat(gWinVal).toFixed(2)) : null,
+        grossLoss: gLossVal !== '' ? Number(parseFloat(gLossVal).toFixed(2)) : null,
+        notes,
+        updatedAt: new Date().toISOString()
+      };
+
+      appState.entries[date] = entryObj;
+      cascadeBalancesFrom(date);
+      saveToLocalBackup();
+      await persistEntryToCloud(entryObj);
+
+      // Mover calendario al mes del registro guardado
+      const [y, m] = date.split('-').map(Number);
+      if (y && m) {
+        appState.currentYear = y;
+        appState.currentMonth = m - 1;
+      }
+
+      renderAll();
+      closeDayModal();
+      showToast(`Registro del ${date} guardado correctamente`, "success");
+    };
+
+    window.deleteCurrentEntry = async function() {
+      const date = document.getElementById('entry-date').value;
+      if (!date) return;
+      await window.deleteEntryByDate(date);
+      closeDayModal();
+    };
+
+    window.deleteEntryByDate = async function(date) {
+      if (!appState.entries[date]) return;
+      delete appState.entries[date];
+
+      // Recalcular balances desde el inicio
+      const sorted = getSortedEntries();
+      let runningBal = getInitialCapitalTotal();
+      for (const item of sorted) {
+        runningBal = Number((runningBal + Number(item.pnl || 0)).toFixed(2));
+        item.balance = runningBal;
+        persistEntryToCloud(item);
+      }
+
+      saveToLocalBackup();
+
+      if (appState.db && appState.user) {
+        try {
+          const ref = doc(appState.db, 'artifacts', appState.appId, 'users', appState.user.uid, 'trading_days', date);
+          await deleteDoc(ref);
+        } catch (err) {
+          console.error("Error eliminando en Firestore:", err);
+        }
+      }
+
+      renderAll();
+      showToast(`Registro del ${date} eliminado`, "info");
+    };
+
+    // =========================================================================
+    // MODAL DE CAPITAL INICIAL (DEPÓSITO + BONO)
+    // =========================================================================
+    window.openCapitalModal = function() {
+      document.getElementById('cap-deposit').value = Number(appState.capital.deposit || 0).toFixed(2);
+      document.getElementById('cap-bonus').value = Number(appState.capital.bonus || 0).toFixed(2);
+      window.updateCapitalPreview();
+      const modal = document.getElementById('capital-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    };
+
+    window.closeCapitalModal = function() {
+      const modal = document.getElementById('capital-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    };
+
+    window.updateCapitalPreview = function() {
+      const dep = parseFloat(document.getElementById('cap-deposit').value || '0');
+      const bon = parseFloat(document.getElementById('cap-bonus').value || '0');
+      document.getElementById('cap-total-preview').textContent = formatCurrency(dep + bon);
+    };
+
+    window.saveCapitalSettings = async function(event) {
+      event.preventDefault();
+      const deposit = parseFloat(document.getElementById('cap-deposit').value || '0');
+      const bonus = parseFloat(document.getElementById('cap-bonus').value || '0');
+
+      appState.capital = {
+        deposit: Number(deposit.toFixed(2)),
+        bonus: Number(bonus.toFixed(2))
+      };
+
+      // Recalcular balances acumulados de todos los días registrados
+      const sorted = getSortedEntries();
+      let runningBal = getInitialCapitalTotal();
+      for (const item of sorted) {
+        runningBal = Number((runningBal + Number(item.pnl || 0)).toFixed(2));
+        item.balance = runningBal;
+        persistEntryToCloud(item);
+      }
+
+      saveToLocalBackup();
+
+      if (appState.db && appState.user) {
+        try {
+          const settingsRef = doc(appState.db, 'artifacts', appState.appId, 'users', appState.user.uid, 'settings', 'capital');
+          await setDoc(settingsRef, appState.capital);
+        } catch (err) {
+          console.error("Error guardando capital:", err);
+        }
+      }
+
+      renderAll();
+      closeCapitalModal();
+      showToast("Capital inicial actualizado", "success");
+    };
+
+    // =========================================================================
+    // NAVEGACIÓN, EXPORTACIÓN CSV Y COPIADO PARA GEMINI / SHEETS
+    // =========================================================================
+    window.changeMonth = function(delta) {
+      let m = appState.currentMonth + delta;
+      let y = appState.currentYear;
+      if (m < 0) {
+        m = 11;
+        y -= 1;
+      } else if (m > 11) {
+        m = 0;
+        y += 1;
+      }
+      appState.currentMonth = m;
+      appState.currentYear = y;
+      renderCalendar();
+    };
+
+    window.goToToday = function() {
+      appState.currentYear = 2026;
+      appState.currentMonth = 11; // Diciembre 2026
+      renderCalendar();
+    };
+
+    window.switchView = function(viewName) {
+      appState.activeView = viewName;
+      const calView = document.getElementById('view-calendar');
+      const tabView = document.getElementById('view-table');
+      const calBtn = document.getElementById('tab-calendar-btn');
+      const tabBtn = document.getElementById('tab-table-btn');
+
+      if (viewName === 'calendar') {
+        calView.classList.remove('hidden');
+        tabView.classList.add('hidden');
+        calBtn.className = "px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-blue-600 text-white shadow transition flex items-center gap-2";
+        tabBtn.className = "px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-400 hover:text-white transition flex items-center gap-2";
+      } else {
+        calView.classList.add('hidden');
+        tabView.classList.remove('hidden');
+        tabBtn.className = "px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-blue-600 text-white shadow transition flex items-center gap-2";
+        calBtn.className = "px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-400 hover:text-white transition flex items-center gap-2";
+      }
+    };
+
+    window.exportCSV = function() {
+      const entries = getSortedEntries();
+      const headers = ["Dia de Operacion", "Cantidad Operaciones", "Positivas", "Negativas", "Profit/Loss ($)", "Balance Broker ($)", "Notas"];
+      const rows = entries.map(e => [
+        e.date,
+        e.totalOps,
+        e.wins,
+        e.losses,
+        Number(e.pnl).toFixed(2),
+        Number(e.balance).toFixed(2),
+        `"${(e.notes || '').replace(/"/g, '""')}"`
+      ]);
+
+      const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `registro_trading_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("Archivo CSV descargado", "success");
+    };
+
+    window.copySummaryForChat = function() {
+      const entries = getSortedEntries();
+      const latest = entries[entries.length - 1];
+      const initialCap = getInitialCapitalTotal();
+
+      let text = `📊 Actualización de Calendario Trading Heber:\n`;
+      text += `• Capital Inicial: $${initialCap.toFixed(2)} (Depósito: $${appState.capital.deposit.toFixed(2)} + Bono: $${appState.capital.bonus.toFixed(2)})\n`;
+      if (latest) {
+        text += `• Último día registrado (${latest.date}): ${latest.totalOps} operaciones (${latest.wins} positivas, ${latest.losses} negativas)\n`;
+        text += `• Profit/Loss del día: ${formatCurrency(latest.pnl, true)}\n`;
+        text += `• Balance actual en Broker: ${formatCurrency(latest.balance)}\n`;
+      }
+      text += `\nActualiza estos datos en mi hoja de Google Sheets.`;
+
+      const tempInput = document.createElement("textarea");
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand("copy");
+      document.body.removeChild(tempInput);
+
+      showToast("Resumen copiado al portapapeles. Pégalo en el chat para sincronizar.", "success");
+    };
+
+    // =========================================================================
+    // SISTEMA DE NOTIFICACIONES (TOAST)
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      const colors = {
+        success: "bg-emerald-950/95 border-emerald-500/50 text-emerald-200",
+        info: "bg-slate-900/95 border-blue-500/50 text-blue-200",
+        error: "bg-rose-950/95 border-rose-500/50 text-rose-200"
+      };
+      const icons = {
+        success: "fa-circle-check text-emerald-400",
+        info: "fa-circle-info text-blue-400",
+        error: "fa-triangle-exclamation text-rose-400"
+      };
+
+      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium backdrop-blur-md transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    // Iniciar aplicación
+    window.addEventListener('DOMContentLoaded', () => {
+      initCloudStorage();
+    });
+  </script>
+</body>
+</html>
